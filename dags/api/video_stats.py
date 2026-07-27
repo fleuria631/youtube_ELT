@@ -1,20 +1,24 @@
 import requests
 import json
 from datetime import date
-import os
-from dotenv import load_dotenv
+#import os
+#from dotenv import load_dotenv
+#load_dotenv(dotenv_path="./.env")
+from airflow.decorators import task
+from airflow.models import Variable
 
 
-load_dotenv(dotenv_path="./.env")
-API_KEY = os.getenv("API_KEY")
+API_KEY = Variable.get("API_KEY")
 
-CHANNEL_HANDLE = "MrBeast"
+CHANNEL_HANDLE = Variable.get("CHANNEL_HANDLE")
 maxResult = 50
 
+@task
 def get_playlistID():
     try : 
         url = f"https://youtube.googleapis.com/youtube/v3/channels?part=contentDetails&forHandle={CHANNEL_HANDLE}&key={API_KEY}"
         response = requests.get(url)
+        print(response.text) 
         response.raise_for_status()
         #print(response)
 
@@ -25,12 +29,13 @@ def get_playlistID():
         CHANNEL_PLAYLISTID = CHANNEL_ITEM ["contentDetails"]["relatedPlaylists"]
         print (CHANNEL_PLAYLISTID)
 
-        return CHANNEL_PLAYLISTID
+        return CHANNEL_PLAYLISTID["uploads"] 
     
     except requests.exceptions.RequestException as e:
         raise e 
     
 
+@task
 def get_videoID(playlistId):
     video_ids=[]
     pageToken= None
@@ -61,10 +66,12 @@ def get_videoID(playlistId):
         raise e
     
 
+@task
 def batch_list(video_id_list, batch_size):
     for video_id in range(0,len(video_id_list),batch_size):
         yield video_id_list[video_id:video_id + batch_size ]
 
+@task
 def extract_video_data(video_ids):
 
     extracted_data =[]
@@ -105,6 +112,7 @@ def extract_video_data(video_ids):
         raise e
 
 
+@task
 def save_to_json(extracted_data):
     file_path = f"./data/YT_data_{date.today()}.json"
 
