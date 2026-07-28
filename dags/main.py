@@ -2,6 +2,8 @@ from airflow import DAG
 import pendulum
 from datetime import datetime, timedelta
 from api.video_stats import get_playlistID, get_videoID,extract_video_data, save_to_json
+from airflow.operators.trigger_dagrun import TriggerDagRunOperator
+
 
 from datawarehouse.dwh import staging_table , core_table 
 from dataquality.soda import yt_elt_data_quality
@@ -29,32 +31,42 @@ with DAG(
     description="DAG to produce file with raw data",
     schedule= "0 14 * * *",
     catchup= False,
-) as dag:
+) as dag_produce:
     
     #define task
     playlist_id = get_playlistID()
     video_id = get_videoID(playlist_id)
     extracted = extract_video_data(video_id)
-    save_to_json(extracted)
+    save_to_json_task = save_to_json(extracted)
+
+    trigger_update_db = TriggerDagRunOperator(
+        task_id = 'trigger_update_db',
+        trigger_dag_id = 'update_db',
+    )
     
     #define dependancies
-    #playlistID >> videoID >> extract_data >> save_to_json_task
+    playlist_id >> video_id >> extracted >> save_to_json_task >> trigger_update_db
 
 
 with DAG(
     dag_id= "update_db",
     default_args = default_args,
     description="DAG to process json file and insert data into both staging and core",
-    schedule= "0 15 * * *",
+    schedule= None,
     catchup= False,
-) as dag:
+) as dag_update:
     
     #define task
     update_staging = staging_table()
     update_core = core_table()
 
+    trigger_data_quality= TriggerDagRunOperator(
+        task_id = 'trigger_data_quality',
+        trigger_dag_id = 'data_quality',
+    )
+
      #define dependancies
-    update_staging >> update_core 
+    update_staging >> update_core >> trigger_data_quality
 
 
 
@@ -62,7 +74,7 @@ with DAG(
     dag_id= "data_quality",
     default_args = default_args,
     description="DAG to check data quality on both layers in the db",
-    schedule= "0 16 * * *",
+    schedule= None,
     catchup= False,
 ) as dag:
     
