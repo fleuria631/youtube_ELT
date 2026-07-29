@@ -82,6 +82,12 @@ jobs:
             - name: set up Docker compose  
               if: steps.changed-files-tests.outputs.any_changed == 'true'
               run: docker compose up -d
+            - name: Show airflow-init logs
+              if: always() && steps.changed-files-tests.outputs.any_changed == 'true'
+              run: docker compose logs airflow-init
+            - name: Show all container status
+              if: always() && steps.changed-files-tests.outputs.any_changed == 'true'
+              run: docker compose ps -a
             - name: run unit and integration test 
               if: steps.changed-files-tests.outputs.any_changed == 'true'
               run: docker exec -t airflow-worker sh -c "pytest tests/ -v"
@@ -93,7 +99,7 @@ jobs:
                       docker exec -t airflow-worker sh -c "airflow dags test $DAG"
                   done
             - name: tear down Docker compose  
-              if: steps.changed-files-tests.outputs.any_changed == 'true'
+              if: always() && steps.changed-files-tests.outputs.any_changed == 'true'
               run: docker compose down
 
 
